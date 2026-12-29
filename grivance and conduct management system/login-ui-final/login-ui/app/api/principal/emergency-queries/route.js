@@ -1,0 +1,31 @@
+import dbConnect from '../../../../lib/dbConnect';
+import Query from '../../../../models/Query';
+import Student from '../../../../models/Student';
+
+export async function GET(req) {
+  await dbConnect();
+
+  try {
+    const { searchParams } = new URL(req.url);
+    const department = searchParams.get('department');
+
+    let filter = { category: 'Emergency' };
+
+    if (department && department !== 'All') {
+      // To filter by department, we need to find students in that department
+      // and then find queries from those students.
+      const studentsInDepartment = await Student.find({ department: department }).select('_id');
+      const studentIds = studentsInDepartment.map(student => student._id);
+      filter.studentId = { $in: studentIds };
+    }
+
+    const emergencyQueries = await Query.find(filter)
+      .populate({ path: 'studentId', select: 'name registerNo email department' })
+      .sort({ date: -1 });
+
+    return new Response(JSON.stringify({ success: true, data: emergencyQueries }), { status: 200 });
+  } catch (error) {
+    console.error("Error fetching principal emergency queries:", error);
+    return new Response(JSON.stringify({ success: false, message: error.message || 'Internal Server Error' }), { status: 500 });
+  }
+}

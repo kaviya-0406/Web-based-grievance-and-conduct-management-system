@@ -1,0 +1,250 @@
+
+"use client";
+
+import { useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
+import HodSidebar from '@/components/HodSidebar'; // Import the new HodSidebar component
+// import { FiUsers, FiHome, FiLogOut } from 'react-icons/fi'; // Icons moved to HodSidebar
+// import Link from 'next/link'; // No longer needed for sidebar links
+import emailjs from '@emailjs/browser';
+
+export default function ManageCounsellorsPage() {
+  const router = useRouter();
+  const [counsellors, setCounsellors] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [activeTab, setActiveTab] = useState('pending'); // 'pending' or 'approved' or 'all'
+  const [hodName, setHodName] = useState("HOD");
+  const [hodInitial, setHodInitial] = useState("H");
+
+  emailjs.init(process.env.NEXT_PUBLIC_EMAILJS_PUBLIC_KEY);
+
+  useEffect(() => {
+    const storedUserType = localStorage.getItem('userType');
+    const storedUserName = localStorage.getItem('userName');
+
+    if (storedUserType !== 'hod') {
+      router.push('/'); // Redirect if not HOD
+    } else {
+      setHodName(storedUserName);
+      setHodInitial(storedUserName.charAt(0).toUpperCase());
+      fetchCounsellors(activeTab);
+    }
+  }, [router, activeTab]);
+
+  const fetchCounsellors = async (status) => {
+    setLoading(true);
+    setError(null);
+    try {
+      let endpoint = '';
+      if (status === 'pending') {
+        endpoint = '/api/hod/counsellors/pending-approval';
+      } else if (status === 'approved') {
+        endpoint = '/api/hod/counsellors/approved-approval';
+      } else if (status === 'all') {
+        endpoint = '/api/hod/counsellors/all-approval';
+      } else {
+        setError('Invalid status filter.');
+        setLoading(false);
+        return;
+      }
+      const response = await fetch(endpoint);
+      const data = await response.json();
+
+      if (response.ok) {
+        setCounsellors(data.counsellors || data.data); // Adjust for API response structure
+      } else {
+        setError(data.message || `Failed to fetch ${status} counsellor requests.`);
+      }
+    } catch (e) {
+      console.error(`Error fetching ${status} counsellors:`, e);
+      setError(`Failed to load ${status} counsellor requests. Please try again later.`);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleApproval = async (counsellorId, approved, email) => {
+    if (!window.confirm(`Are you sure you want to ${approved ? 'approve' : 'reject'} this counsellor? ${approved ? 'An email with login credentials will be sent upon approval.' : ''}`)) {
+      return;
+    }
+
+    let generatedPassword = null;
+    if (approved) {
+      generatedPassword = Math.random().toString(36).slice(-8); // Generate an 8-character alphanumeric password
+    }
+
+    try {
+      const response = await fetch('/api/hod/counsellors/approve-reject', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ counsellorId, approved, password: generatedPassword }),
+      });
+
+      const data = await response.json();
+
+      if (response.ok && data.success) {
+        alert(data.message);
+
+        if (approved && generatedPassword && email) {
+          const templateParams = {
+            to_email: email,
+            message: generatedPassword,
+          };
+
+          try {
+            await emailjs.send(
+              process.env.NEXT_PUBLIC_EMAILJS_SERVICE_ID,
+              process.env.NEXT_PUBLIC_EMAILJS_TEMPLATE_ID,
+              templateParams,
+              process.env.NEXT_PUBLIC_EMAILJS_PUBLIC_KEY
+            );
+            alert("Email with credentials sent successfully!");
+          } catch (emailError) {
+            console.error("Error sending email:", emailError);
+            alert("Approval successful, but email sending failed.");
+          }
+        }
+
+        fetchCounsellors(activeTab); // Refresh the list
+      } else {
+        setError(data.message || 'Failed to update counsellor approval status.');
+      }
+    } catch (e) {
+      console.error('Error updating counsellor approval status:', e);
+      setError('Failed to update counsellor approval status. Please try again later.');
+    }
+  };
+
+  // handleLogout function removed as it's now handled by HodSidebar
+
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-gray-100">
+        <p className="text-gray-600">Loading counsellors...</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex h-screen bg-gray-100">
+      <HodSidebar /> {/* Use the new HodSidebar component */}
+
+      <main className="flex-1 flex flex-col overflow-hidden">
+        <header className="bg-white shadow-md p-4 flex justify-between items-center">
+          <h1 className="text-3xl font-extrabold text-[#4C9DA8]">Manage Counsellors</h1>
+          <div className="flex items-center space-x-4">
+            <span className="text-gray-700 text-xl font-semibold">Welcome, {hodName}</span>
+            <div className="bg-[#4C9DA8] rounded-full w-12 h-12 flex items-center justify-center text-white font-bold text-xl border-2 border-[#ECBE50]">
+              {hodInitial}
+            </div>
+          </div>
+        </header>
+
+        <div className="flex-1 p-8 bg-gray-50 overflow-y-auto">
+          <div className="bg-white p-8 rounded-xl shadow-lg border-2 border-[#ECBE50]">
+            <h2 className="text-3xl font-extrabold text-gray-800 mb-6">Counsellor Requests</h2>
+
+            {/* Filter Tabs */}
+            <div className="flex space-x-6 mb-8">
+              <button
+                onClick={() => setActiveTab('all')}
+                className={`px-8 py-3 rounded-xl text-lg font-bold transition-all duration-300 shadow-md
+                  ${activeTab === 'all' ? 'bg-[#ECBE50] text-[#4C9DA8] scale-105' : 'bg-gray-200 text-gray-700 hover:bg-gray-300 hover:scale-105'}`}
+              >
+                All Counsellors
+              </button>
+              <button
+                onClick={() => setActiveTab('pending')}
+                className={`px-8 py-3 rounded-xl text-lg font-bold transition-all duration-300 shadow-md
+                  ${activeTab === 'pending' ? 'bg-yellow-500 text-white scale-105' : 'bg-gray-200 text-gray-700 hover:bg-gray-300 hover:scale-105'}`}
+              >
+                Pending Counsellors
+              </button>
+              <button
+                onClick={() => setActiveTab('approved')}
+                className={`px-8 py-3 rounded-xl text-lg font-bold transition-all duration-300 shadow-md
+                  ${activeTab === 'approved' ? 'bg-green-500 text-white scale-105' : 'bg-gray-200 text-gray-700 hover:bg-gray-300 hover:scale-105'}`}
+              >
+                Approved Counsellors
+              </button>
+            </div>
+
+            {error && (
+              <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded relative mb-6" role="alert">
+                <strong className="font-bold">Error!</strong>
+                <span className="block sm:inline"> {error}</span>
+              </div>
+            )}
+
+            {counsellors.length === 0 ? (
+              <p className="text-gray-600 text-xl text-center py-10">No {activeTab} Counsellors to display.</p>
+            ) : (
+              <div className="overflow-x-auto rounded-lg border border-gray-200">
+                <table className="min-w-full bg-white ">
+                  <thead>
+                    <tr>
+                      <th scope="col" className="px-6 py-4 text-left text-xs font-bold text-white uppercase tracking-wider bg-[#4C9DA8]">
+                        Name
+                      </th>
+                      <th scope="col" className="px-6 py-4 text-left text-xs font-bold text-white uppercase tracking-wider bg-[#4C9DA8]">
+                        Email
+                      </th>
+                      <th scope="col" className="px-6 py-4 text-left text-xs font-bold text-white uppercase tracking-wider bg-[#4C9DA8]">
+                        Department
+                      </th>
+                      <th scope="col" className="px-6 py-4 text-left text-xs font-bold text-white uppercase tracking-wider bg-[#4C9DA8]">
+                        Mobile Number
+                      </th>
+                      <th scope="col" className="px-6 py-4 text-left text-xs font-bold text-white uppercase tracking-wider bg-[#4C9DA8] rounded-tr-lg">
+                        Actions
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {counsellors.map((counsellor, index) => (
+                      <tr key={counsellor._id} className={`transition-colors duration-200 ${index % 2 === 0 ? 'bg-gray-50' : 'bg-white'} hover:bg-gray-100`}>
+                        <td className="py-4 px-6 text-gray-700 font-medium">{counsellor.name}</td>
+                        <td className="py-4 px-6 text-gray-700 font-medium">{counsellor.email}</td>
+                        <td className="py-4 px-6 text-gray-700 font-medium">{counsellor.department}</td>
+                        <td className="py-4 px-6 text-gray-700 font-medium">{counsellor.mobileNumber}</td>
+                        <td className="py-4 px-6 text-gray-700 text-left">
+                          {counsellor.isApproved === false && activeTab !== 'approved' && (
+                            <div className="flex space-x-2">
+                              <button
+                                onClick={() => handleApproval(counsellor._id, true, counsellor.email)}
+                                className="bg-green-600 text-white px-4 py-2 rounded-lg text-sm font-semibold hover:bg-green-700 transition shadow-sm transform hover:scale-105"
+                              >
+                                Approve
+                              </button>
+                              <button
+                                onClick={() => handleApproval(counsellor._id, false, counsellor.email)}
+                                className="bg-red-600 text-white px-4 py-2 rounded-lg text-sm font-semibold hover:bg-red-700 transition shadow-sm transform hover:scale-105"
+                              >
+                                Reject
+                              </button>
+                            </div>
+                          )}
+                          {counsellor.isApproved === true && activeTab !== 'pending' && (
+                            <span className="inline-flex items-center px-4 py-2 rounded-full text-sm font-semibold bg-green-500 text-white shadow-sm">
+                              <svg className="-ml-1 mr-2 h-4 w-4 text-white" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true">
+                                <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
+                              </svg>
+                              Approved
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+      </main>
+    </div>
+  );
+}

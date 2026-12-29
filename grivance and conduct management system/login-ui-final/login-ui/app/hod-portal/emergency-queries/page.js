@@ -1,0 +1,176 @@
+"use client";
+
+import { useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
+import HodSidebar from '@/components/HodSidebar'; // Import the new HodSidebar component
+// import Link from 'next/link'; // No longer needed
+// import { FiHome, FiUsers, FiLogOut, FiHelpCircle } from 'react-icons/fi'; // Icons moved to HodSidebar
+
+export default function EmergencyQueriesPage() {
+  const router = useRouter();
+  const [hodName, setHodName] = useState("HOD");
+  const [hodInitial, setHodInitial] = useState("H");
+  const [emergencyQueries, setEmergencyQueries] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [selectedQueryDescription, setSelectedQueryDescription] = useState("");
+
+  useEffect(() => {
+    const storedUserId = localStorage.getItem('userId');
+    const storedUserType = localStorage.getItem('userType');
+    const storedUserName = localStorage.getItem('userName');
+
+    if (storedUserId && storedUserType === 'hod') {
+      setHodName(storedUserName);
+      setHodInitial(storedUserName.charAt(0).toUpperCase());
+      fetchEmergencyQueries();
+    } else {
+      router.push('/');
+    }
+  }, [router]);
+
+  const fetchEmergencyQueries = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      console.log("[HOD EmergencyQueriesPage] Fetching emergency queries...");
+      const response = await fetch('/api/queries/emergency/hod'); // Corrected API endpoint for HOD
+
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
+      const data = await response.json();
+      if (data.success) {
+        setEmergencyQueries(data.data);
+        console.log(`[HOD EmergencyQueriesPage] Fetched ${data.data.length} emergency queries.`);
+      } else {
+        setError(data.message || "Failed to fetch emergency queries.");
+      }
+    } catch (e) {
+      console.error("Error fetching emergency queries:", e);
+      setError("Failed to load emergency queries. Please try again later.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const openModal = (description) => {
+    setSelectedQueryDescription(description);
+    setIsModalOpen(true);
+  };
+
+  const closeModal = () => {
+    setIsModalOpen(false);
+    setSelectedQueryDescription("");
+  };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-gray-100">
+        <p className="text-gray-600">Loading emergency queries...</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex h-screen bg-gray-100">
+      <HodSidebar />
+
+      <main className="flex-1 flex flex-col overflow-hidden">
+        <header className="bg-white shadow-md p-4 flex justify-between items-center">
+          <h1 className="text-3xl font-extrabold text-[#4C9DA8]">Emergency Queries</h1>
+          <div className="flex items-center space-x-4">
+            <span className="text-gray-700 text-xl font-semibold">Welcome, {hodName}</span>
+            <div className="bg-[#4C9DA8] rounded-full w-12 h-12 flex items-center justify-center text-white font-bold text-xl border-2 border-[#ECBE50]">
+              {hodInitial}
+            </div>
+          </div>
+        </header>
+
+        <div className="flex-1 p-8 bg-gray-50 overflow-y-auto">
+          <div className="bg-white p-8 rounded-xl shadow-lg border-2 border-[#ECBE50]">
+            <h2 className="text-3xl font-extrabold text-gray-800 mb-6">Emergency Student Queries</h2>
+
+            {error && (
+              <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded relative mb-6" role="alert">
+                <strong className="font-bold">Error!</strong>
+                <span className="block sm:inline"> {error}</span>
+              </div>
+            )}
+
+            {emergencyQueries.length === 0 ? (
+              <p className="text-gray-600 text-xl text-center py-10">No emergency queries yet.</p>
+            ) : (
+              <div className="overflow-x-auto rounded-lg border border-gray-200">
+                <table className="min-w-full bg-white ">
+                  <thead>
+                    <tr>
+                      <th scope="col" className="px-6 py-4 text-left text-xs font-bold text-white uppercase tracking-wider bg-[#4C9DA8]">
+                        Query ID
+                      </th>
+                      <th scope="col" className="px-6 py-4 text-left text-xs font-bold text-white uppercase tracking-wider bg-[#4C9DA8]">
+                        Student Name
+                      </th>
+                      <th scope="col" className="px-6 py-4 text-left text-xs font-bold text-white uppercase tracking-wider bg-[#4C9DA8]">
+                        Email ID
+                      </th>
+                      <th scope="col" className="px-6 py-4 text-left text-xs font-bold text-white uppercase tracking-wider bg-[#4C9DA8]">
+                        Category
+                      </th>
+                      <th scope="col" className="px-6 py-4 text-left text-xs font-bold text-white uppercase tracking-wider bg-[#4C9DA8]">
+                        Title
+                      </th>
+                      <th scope="col" className="px-6 py-4 text-left text-xs font-bold text-white uppercase tracking-wider bg-[#4C9DA8]">
+                        Description
+                      </th>
+                      <th scope="col" className="px-6 py-4 text-left text-xs font-bold text-white uppercase tracking-wider bg-[#4C9DA8] rounded-tr-lg">
+                        Date
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {emergencyQueries.map((query, index) => (
+                      <tr key={query._id} className={`transition-colors duration-200 ${index % 2 === 0 ? 'bg-gray-50' : 'bg-white'} hover:bg-gray-100`}>
+                        <td className="py-4 px-6 text-gray-700 font-medium">{query._id}</td>
+                        <td className="py-4 px-6 text-gray-700 font-medium">{query.studentId ? query.studentId.name : 'N/A'}</td>
+                        <td className="py-4 px-6 text-gray-700 font-medium">{query.studentId ? query.studentId.email : 'N/A'}</td>
+                        <td className="py-4 px-6 text-gray-700 font-medium">{query.category}</td>
+                        <td className="py-4 px-6 text-gray-700 font-medium">{query.title}</td>
+                        <td className="py-4 px-6 text-gray-700">
+                          <button
+                            onClick={() => openModal(query.description)}
+                            className="text-[#4C9DA8] hover:underline font-medium"
+                          >
+                            View Details
+                          </button>
+                        </td>
+                        <td className="py-4 px-6 text-gray-700 font-medium">{new Date(query.date).toLocaleDateString()}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+      </main>
+
+      {/* Description Modal */}
+      {isModalOpen && (
+        <div className="fixed inset-0 bg-gray-600 bg-opacity-75 flex items-center justify-center z-50">
+          <div className="bg-white p-6 rounded-lg shadow-xl max-w-lg w-full m-4">
+            <h3 className="text-xl font-bold text-[#4C9DA8] mb-4">Query Description</h3>
+            <p className="text-gray-700 mb-6">{selectedQueryDescription}</p>
+            <button
+              onClick={closeModal}
+              className="bg-[#4C9DA8] text-white px-5 py-2 rounded-lg font-semibold hover:bg-[#397a82] transition shadow-md"
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
